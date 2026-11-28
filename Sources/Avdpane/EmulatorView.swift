@@ -18,7 +18,7 @@ final class EmulatorView: NSView {
     private(set) var currentImage: CGImage?
     // Scroll wheel drag in device pixels, nil while no finger is down.
     var scrollFinger: CGPoint?
-    var scrollReleaseTask: Task<Void, Never>?
+    var scrollReleaseTimer: Timer?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -170,6 +170,7 @@ final class EmulatorView: NSView {
     }
 
     func stop() {
+        releaseScrollFinger()
         streamTask?.cancel()
         fpsTimer?.invalidate()
     }
