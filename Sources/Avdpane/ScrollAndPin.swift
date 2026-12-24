@@ -4,12 +4,13 @@ extension EmulatorView {
     // Two finger scroll and the mouse wheel drag the screen the way a finger would.
     override func scrollWheel(with event: NSEvent) {
         guard deviceWidth > 0, !event.phase.contains(.mayBegin) else { return }
-        scrollReleaseTask?.cancel()
+        scrollReleaseTimer?.invalidate()
+        scrollReleaseTimer = nil
         if scrollFinger == nil {
             guard event.phase.isDisjoint(with: [.ended, .cancelled]),
                   let start = devicePoint(for: convert(event.locationInWindow, from: nil)) else { return }
             scrollFinger = CGPoint(x: start.x, y: start.y)
-            emulator.sendTouch(x: start.x, y: start.y, isDown: true)
+            sendFrameTouch(x: start.x, y: start.y, isDown: true)
         }
         // A wheel notch has no size, so count it as 20 points.
         let pixelsPerPoint = CGFloat(deviceWidth) / phoneRect.width
@@ -19,21 +20,24 @@ extension EmulatorView {
         finger.x = min(max(finger.x + event.scrollingDeltaX * step, 0), CGFloat(deviceWidth - 1))
         finger.y = min(max(finger.y + event.scrollingDeltaY * step, 0), CGFloat(deviceHeight - 1))
         scrollFinger = finger
-        emulator.sendTouch(x: Int(finger.x), y: Int(finger.y), isDown: true)
+        sendFrameTouch(x: Int(finger.x), y: Int(finger.y), isDown: true)
 
         if !event.momentumPhase.isDisjoint(with: [.ended, .cancelled]) { return releaseScrollFinger() }
         // ponytail: 150 ms of silence ends the drag. A mouse wheel sends no end event, and a
         // trackpad end may be followed by momentum, so both wait this long before lifting.
-        scrollReleaseTask = Task {
-            try? await Task.sleep(for: .milliseconds(150))
-            if !Task.isCancelled { releaseScrollFinger() }
+        let timer = Timer(timeInterval: 0.15, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.releaseScrollFinger() }
         }
+        scrollReleaseTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func releaseScrollFinger() {
+    func releaseScrollFinger() {
+        scrollReleaseTimer?.invalidate()
+        scrollReleaseTimer = nil
         guard let finger = scrollFinger else { return }
         scrollFinger = nil
-        emulator.sendTouch(x: Int(finger.x), y: Int(finger.y), isDown: false)
+        sendFrameTouch(x: Int(finger.x), y: Int(finger.y), isDown: false)
     }
 }
 
