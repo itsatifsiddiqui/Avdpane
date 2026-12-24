@@ -9,6 +9,7 @@ final class EmulatorView: NSView {
     private let frameLayer = CALayer()
     private(set) var deviceWidth = 0
     private(set) var deviceHeight = 0
+    private var displayedRotation: Emulator.FrameRotation = .portrait
     private var frameCount = 0
     private var isTouching = false
     private var fpsTimer: Timer?
@@ -65,8 +66,8 @@ final class EmulatorView: NSView {
             streamGeneration += 1
             let generation = streamGeneration
             do {
-                try await emulator.streamFrames { image in
-                    Task { @MainActor in if generation == self.streamGeneration { self.show(image) } }
+                try await emulator.streamFrames { image, rotation in
+                    Task { @MainActor in if generation == self.streamGeneration { self.show(image, rotation: rotation) } }
                 }
             } catch { print("stream on port \(port) ended: \(error)") }
             streamGeneration += 1
@@ -80,7 +81,8 @@ final class EmulatorView: NSView {
         }
     }
 
-    private func show(_ image: CGImage) {
+    private func show(_ image: CGImage, rotation: Emulator.FrameRotation) {
+        displayedRotation = rotation
         // Rotation changes the frame size, so take it from every frame.
         if image.width != deviceWidth || image.height != deviceHeight { needsLayout = true }
         deviceWidth = image.width
@@ -129,7 +131,23 @@ final class EmulatorView: NSView {
         // Drags and the release may leave the phone rect, so clamp instead of dropping them.
         let clamped = NSPoint(x: min(max(point.x, rect.minX), rect.maxX), y: min(max(point.y, rect.minY), rect.maxY))
         guard let device = devicePoint(for: clamped) else { return }
-        emulator.sendTouch(x: device.x, y: device.y, isDown: isDown)
+        sendFrameTouch(x: device.x, y: device.y, isDown: isDown)
+    }
+
+    // Screenshots are rotated, while gRPC touch coordinates use the native framebuffer.
+    func sendFrameTouch(x: Int, y: Int, isDown: Bool) {
+        let point: (x: Int, y: Int)
+        switch displayedRotation {
+        case .portrait, .UNRECOGNIZED:
+            point = (x, y)
+        case .landscape:
+            point = (deviceHeight - 1 - y, x)
+        case .reversePortrait:
+            point = (deviceWidth - 1 - x, deviceHeight - 1 - y)
+        case .reverseLandscape:
+            point = (y, deviceWidth - 1 - x)
+        }
+        emulator.sendTouch(x: point.x, y: point.y, isDown: isDown)
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -7,6 +7,7 @@ import Synchronization
 
 // Thin gRPC client for the running emulator. Input calls are fire and forget.
 final class Emulator: Sendable {
+    typealias FrameRotation = Android_Emulation_Control_Rotation.SkinRotation
     private typealias Client = Android_Emulation_Control_EmulatorController.Client<HTTP2ClientTransport.Posix>
     private let port: Int
     // Connection of the running frame stream. Nil while disconnected, then input calls are dropped.
@@ -22,7 +23,7 @@ final class Emulator: Sendable {
     }
 
     // Runs until the stream ends or fails. Frames arrive as ready to draw CGImages.
-    func streamFrames(_ onFrame: @Sendable @escaping (CGImage) -> Void) async throws {
+    func streamFrames(_ onFrame: @Sendable @escaping (CGImage, FrameRotation) -> Void) async throws {
         var format = Android_Emulation_Control_ImageFormat()
         format.format = .rgb888
         // Frames are raw RGB, a 1080x2340 screen is 7.6 MB, well over the 4 MB gRPC default.
@@ -50,7 +51,7 @@ final class Emulator: Sendable {
                             bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
                             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
                     else { continue }
-                    onFrame(image)
+                    onFrame(image, frame.format.rotation.rotation)
                 }
             }
         }

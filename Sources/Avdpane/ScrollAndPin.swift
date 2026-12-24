@@ -10,7 +10,7 @@ extension EmulatorView {
             guard event.phase.isDisjoint(with: [.ended, .cancelled]),
                   let start = devicePoint(for: convert(event.locationInWindow, from: nil)) else { return }
             scrollFinger = CGPoint(x: start.x, y: start.y)
-            emulator.sendTouch(x: start.x, y: start.y, isDown: true)
+            sendFrameTouch(x: start.x, y: start.y, isDown: true)
         }
         // A wheel notch has no size, so count it as 20 points.
         let pixelsPerPoint = CGFloat(deviceWidth) / phoneRect.width
@@ -20,7 +20,7 @@ extension EmulatorView {
         finger.x = min(max(finger.x + event.scrollingDeltaX * step, 0), CGFloat(deviceWidth - 1))
         finger.y = min(max(finger.y + event.scrollingDeltaY * step, 0), CGFloat(deviceHeight - 1))
         scrollFinger = finger
-        emulator.sendTouch(x: Int(finger.x), y: Int(finger.y), isDown: true)
+        sendFrameTouch(x: Int(finger.x), y: Int(finger.y), isDown: true)
 
         if !event.momentumPhase.isDisjoint(with: [.ended, .cancelled]) { return releaseScrollFinger() }
         // ponytail: 150 ms of silence ends the drag. A mouse wheel sends no end event, and a
@@ -37,7 +37,7 @@ extension EmulatorView {
         scrollReleaseTimer = nil
         guard let finger = scrollFinger else { return }
         scrollFinger = nil
-        emulator.sendTouch(x: Int(finger.x), y: Int(finger.y), isDown: false)
+        sendFrameTouch(x: Int(finger.x), y: Int(finger.y), isDown: false)
     }
 }
 
